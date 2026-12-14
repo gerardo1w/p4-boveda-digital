@@ -1,0 +1,24 @@
+[Unit]
+Description=P4 - Boveda Digital Abierta (Vault) y Gestion de Claves
+Documentation=file:///opt/boveda-p4/README.md
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /opt/boveda-p4/src/server.mjs
+WorkingDirectory=/opt/boveda-p4
+Environment=PORT=8200
+Environment=BOVEDA_RAM_DIR=/mnt/boveda_ram
+Environment=BOVEDA_AUDIT_LOG=/var/log/boveda-p4/audit.log
+Restart=always
+RestartSec=2
+CPUQuota=50%
+MemoryMax=256M
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=boveda-p4
+
+[Install]
+WantedBy=multi-user.target
