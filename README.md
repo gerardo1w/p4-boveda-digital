@@ -1,8 +1,13 @@
 # P4 — Bóveda Digital Abierta (Vault) y Gestión de Claves
 
-Proyecto oficial de **Sistemas Operativos** para **Ubuntu Server 26.04** construido con **Node.js 24** utilizando exclusivamente módulos nativos (`node:http`, `node:crypto`, `node:fs`, `node:path`), sin dependencias `npm` externas.
+Microservicio nativo de **Sistemas Operativos** para **Ubuntu Server 26.04 LTS** desarrollado en **Node.js 24** utilizando únicamente módulos estándar (`node:http`, `node:crypto`, `node:fs`, `node:path`), sin dependencias `npm` externas.
 
-El microservicio actúa como una bóveda criptográfica centralizada para el ecosistema multi-grupo, aislando secretos en memoria RAM volátil (`tmpfs`), cifrando datos sensibles con **AES-256-GCM + AAD**, registrando cada operación en un log de auditoría inmutable (`chattr +a`) y ejecutándose como demonio nativo bajo `systemd` con cuotas de recursos (`cgroups`).
+Actúa como una bóveda criptográfica centralizada para el ecosistema de proyectos de IHC: protege los datos sensibles de **G1 – Fluye (Control Financiero, `:3001`)** y brinda aislamiento criptográfico para **G12 – LexFlow (Expedientes Judiciales, `:3012`)**, operando como demonio `systemd` con claves en RAM (`tmpfs`), cuotas `cgroups v2`, auditoría inmutable (`chattr +a`) y firewall `ufw`.
+
+- **Institución:** Universidad Nacional Micaela Bastidas de Apurímac (UNAMBA) — EPIIS
+- **Asignatura / Docente:** Sistemas Operativos — Mag. Betsabe Milagros Ccolqque Ruiz
+- **Integrantes (Grupo P4):** Nazario Ortiz Contreras, Jhon Cristian Avalos Monzon, Jose Gerardo Salas Ochoa
+- **Repositorios:** [P4 – Bóveda Digital](https://github.com/gerardo1w/p4-boveda-digital) | [G1 – Fluye Integrado](https://github.com/gerardo1w/fluye)
 
 ---
 
@@ -11,8 +16,8 @@ El microservicio actúa como una bóveda criptográfica centralizada para el eco
 ```text
 +-----------------------------------+        +-----------------------------------+
 |  G1 - Fluye (Control Financiero)  |        | G12 - LexFlow (Expedientes Jud.)  |
-|  Puerto: 3001                     |        | Puerto: 3012                      |
-|  Cliente: src/vault-client.mjs    |        | Cliente: src/vault-client.mjs     |
+|  Puerto: 3001 (Astro 6 + MySQL 8) |        | Puerto: 3012                      |
+|  Cliente: src/server/vault.js     |        | Cliente: src/vault-client.mjs     |
 +-----------------+-----------------+        +-----------------+-----------------+
                   |                                            |
                   |  HTTP REST/JSON (X-Group-Id + X-Vault-Token)
@@ -22,7 +27,7 @@ El microservicio actúa como una bóveda criptográfica centralizada para el eco
                 +-----------------------------------------------+
                 |   P4 - Bóveda Digital Abierta (boveda-p4)     |
                 |   Daemon systemd | Node.js 24 | Puerto: 8200  |
-                |   cgroups: CPUQuota=50%, MemoryMax=256M       |
+                |   cgroups v2: CPUQuota=50%, MemoryMax=256M    |
                 |   Resiliencia: Restart=always, RestartSec=2   |
                 +-------+-------------------------------+-------+
                         |                               |
@@ -30,7 +35,7 @@ El microservicio actúa como una bóveda criptográfica centralizada para el eco
                         v                               v
         +-------------------------------+   +-----------------------------------+
         | /mnt/boveda_ram (tmpfs 32M)   |   | /var/log/boveda-p4/audit.log      |
-        | - secrets.json (chmod 600)    |   | - Formato JSONL                   |
+        | - secrets.json (chmod 600)    |   | - Formato JSONL + firma SHA-256   |
         | - g1.token     (chmod 640)    |   | - Inmutable: chattr +a            |
         | Llaves AES-256 solo en RAM    |   | - Bloquea rm/truncate en kernel   |
         +-------------------------------+   +-----------------------------------+
@@ -39,128 +44,211 @@ El microservicio actúa como una bóveda criptográfica centralizada para el eco
 ### Mapa de Puertos
 
 | Servicio | Grupo / Proyecto | Puerto TCP | Descripción |
-| :--- | :--- | :---: | :--- |
+| :--- | :---: | :---: | :--- |
 | **Bóveda Digital (Vault)** | **P4** | `8200` | Microservicio criptográfico centralizado (`0.0.0.0:8200`) |
-| **Fluye** (Control Financiero) | **G1** | `3001` | Aplicación cliente con llave AES-256 y token propios |
+| **Fluye** (Control Financiero) | **G1** | `3001` | Aplicación web integrada con llave AES-256 y token propios |
 | **LexFlow** (Expedientes Judiciales) | **G12** | `3012` | Aplicación cliente con llave AES-256 y token propios |
 | **SSH** (Administración) | Sistema | `22` | Acceso remoto seguro habilitado en `ufw` |
 
 ---
 
-## Estructura del Proyecto
+## Estructura del Repositorio
 
 ```text
 p4-boveda-digital/
 ├── src/
-│   ├── server.mjs           # Microservicio/Daemon HTTP en puerto 8200 (solo módulos nativos)
-│   └── vault-client.mjs     # Cliente ESM ligero reutilizable para G1 y G12
+│   ├── server.mjs                              # Demonio HTTP :8200 (AES-256-GCM, tmpfs, auditoría JSONL)
+│   └── vault-client.mjs                        # Cliente ESM reutilizable para G1 y G12
 ├── systemd/
-│   └── boveda-p4.service    # Unidad nativa de systemd con cgroups y auto-recuperación
+│   └── boveda-p4.service                       # Unidad nativa de systemd con cgroups y auto-recuperación
 ├── scripts/
-│   ├── setup.sh             # Despliegue automatizado en Ubuntu Server
-│   └── test_evaluacion.sh   # Pruebas funcionales, kernel, benchmark y resiliencia
-├── docs/.gitkeep
-├── slides/.gitkeep
-└── README.md
+│   ├── setup.sh                                # Despliegue automatizado en Ubuntu Server
+│   └── test_evaluacion.sh                      # Pruebas funcionales, kernel, benchmark y kill -9
+├── docs/
+│   └── Informe_Tecnico_P4_Boveda_Digital.pdf   # Copia digital del Informe Técnico
+├── slides/
+│   └── Diapositivas_P4_Boveda_Digital.pptx     # Diapositivas de sustentación presencial
+└── README.md                                   # Manual de despliegue y uso
 ```
 
 ---
 
-## Mecanismos de Seguridad y Kernel
+## 1. Requisitos y Comandos para Levantar el Servicio
 
-1. **Volatilidad de Claves (`tmpfs`)**: Las llaves maestras AES-256 (32 bytes en hexadecimal) y los tokens de grupo se almacenan únicamente en `/mnt/boveda_ram/secrets.json` montado en RAM (`tmpfs`, 32M, `chmod 600`). Nunca tocan el disco persistente.
-2. **Aislamiento Criptográfico Multi-Grupo (`AES-256-GCM` + `AAD`)**: Cada operación de cifrado incorpora el `groupId` (`G1` o `G12`) como *Additional Authenticated Data (AAD)*. Si `G1` intenta descifrar un token perteneciente a `G12` (o viceversa), la verificación criptográfica falla y el servidor responde **HTTP 403**. Si el token falta o es inválido, responde **HTTP 401**.
-3. **Auditoría Inmutable (`chattr +a`)**: Toda operación (`encrypt`, `decrypt`, `rotate`, `unauthorized`, `forbidden`) se registra con `fs.appendFileSync` en `/var/log/boveda-p4/audit.log` en formato JSONL (`timestamp`, `group`, `action`, `field`, `status`, `sha256`, `latencyMs`). El atributo `+a` del kernel impide borrar o truncar el archivo incluso siendo `root`.
-4. **Control de Recursos y Resiliencia (`systemd` + `cgroups`)**: La unidad `boveda-p4.service` aplica `CPUQuota=50%`, `MemoryMax=256M`, `UMask=0077`, `Restart=always` y `RestartSec=2` para recuperarse automáticamente en ~2 segundos ante un fallo fatal (`kill -9`).
-5. **Firewall (`ufw`)**: Permite únicamente los puertos `22/tcp`, `3001/tcp`, `3012/tcp` y `8200/tcp`.
-
----
-
-## Endpoints REST / JSON
-
-| Método | Ruta | Autenticación | Descripción |
-| :--- | :--- | :---: | :--- |
-| `GET` | `/health` | Pública | Estado del servicio, `pid`, `uptimeSec`, `rssMB`, `tmpfsActive` y `keyVersions`. |
-| `POST` | `/api/encrypt` | `X-Group-Id`, `X-Vault-Token` | Cifra `{ field, plaintext }` y devuelve `token` (`vault:v1:<group>:<keyVer>:<iv>:<tag>:<ct>`), `ciphertext`, `iv`, `authTag`, `sha256`, `group`, `keyVersion` y `latencyMs`. |
-| `POST` | `/api/decrypt` | `X-Group-Id`, `X-Vault-Token` | Descifra `{ token }` o `{ ciphertext, iv, authTag, keyVersion }` validando el AAD del grupo. Devuelve `{ plaintext, verified: true, group, latencyMs }`. |
-| `POST` | `/api/rotate` | `X-Group-Id`, `X-Vault-Token` | Genera una nueva versión de llave AES-256 en `/mnt/boveda_ram/secrets.json` conservando versiones anteriores para descifrado histórico. |
-| `GET` | `/api/audit` | `X-Group-Id`, `X-Vault-Token` | Devuelve las últimas 20 entradas del log de auditoría JSONL. |
-
----
-
-## Integración con `src/vault-client.mjs` (G1 y G12)
-
-Ejemplo de uso desde **G1 (Fluye)**:
-
-```js
-import { VaultClient } from './src/vault-client.mjs';
-
-const vault = new VaultClient({
-  baseUrl: 'http://127.0.0.1:8200',
-  groupId: 'G1',
-  tokenFile: '/mnt/boveda_ram/g1.token',
-});
-
-const enc = await vault.encrypt('concepto', 'Pago factura #4021');
-const dec = await vault.decrypt(enc.token, 'concepto');
-console.log(dec.plaintext); // "Pago factura #4021"
-```
-
----
-
-## Instalación en Ubuntu Server 26.04
-
-Requisitos previos: **Ubuntu Server 26.04**, **Node.js 24** (instalado por paquete del sistema o `nvm`), `curl` y `ufw`.
+### 1.1. Preparación en Ubuntu Server 26.04
 
 ```bash
-git clone <URL_DEL_REPOSITORIO> p4-boveda-digital
+sudo apt update && sudo apt install -y git curl ufw
+curl -fsSL [https://deb.nodesource.com/setup_24.x](https://deb.nodesource.com/setup_24.x) | sudo bash -
+sudo apt install -y nodejs
+node -v   # Esperado: v24.x.x
+```
+
+### 1.2. Clonación y despliegue automatizado (`setup.sh`)
+
+```bash
+cd ~
+git clone [https://github.com/gerardo1w/p4-boveda-digital.git](https://github.com/gerardo1w/p4-boveda-digital.git)
 cd p4-boveda-digital
+sed -i 's/\r$//' scripts/*.sh systemd/*.service
 sudo bash scripts/setup.sh
 ```
 
-El script `setup.sh` realiza automáticamente:
-- Detección del binario real de Node.js 24 (incluyendo `nvm`) y enlace en `/usr/bin/node`.
-- Copia de `src/` en `/opt/boveda-p4` con permisos POSIX estrictos (`700` / `600`).
-- Montaje de `tmpfs` (32M) en `/mnt/boveda_ram` y generación de llaves/tokens para `G1` y `G12` (`secrets.json` `600` y `g1.token` `640`).
-- Creación de `/var/log/boveda-p4/audit.log` con atributo inmutable `chattr +a`.
-- Configuración de reglas `ufw` (`22`, `3001`, `3012`, `8200`).
-- Instalación, activación e inicio de `boveda-p4.service`.
+El script `setup.sh` ejecuta automáticamente:
+1. Detección del binario real de Node.js 24 (incluyendo `nvm`) y enlace en `/usr/bin/node`.
+2. Copia de `src/` en `/opt/boveda-p4` con permisos POSIX restrictivos (`700` / `600`).
+3. Montaje de `tmpfs` (`32M`) en `/mnt/boveda_ram` y generación de llaves AES-256 y tokens para `G1` y `G12` (`secrets.json` `600` y `g1.token` `640` para `root:p4admin`).
+4. Creación de `/var/log/boveda-p4/audit.log` con atributo inmutable `chattr +a`.
+5. Configuración y activación de `ufw` (`22`, `3001`, `3012`, `8200/tcp`).
+6. Instalación, habilitación (`enable`) e inicio de `boveda-p4.service` en `systemd`.
+
+> **Nota tras reinicio del servidor:** Como `/mnt/boveda_ram` reside únicamente en RAM (`tmpfs`), al apagar o reiniciar la máquina virtual las llaves se borran por seguridad. Al volver a encender Ubuntu Server, ejecute nuevamente `sudo bash ~/p4-boveda-digital/scripts/setup.sh`.
+
+### 1.3. Gestión manual del demonio `systemd`
+
+```bash
+sudo systemctl start boveda-p4     # Iniciar servicio
+sudo systemctl restart boveda-p4   # Reiniciar servicio
+sudo systemctl stop boveda-p4      # Detener servicio
+```
 
 ---
 
-## Pruebas, Métricas y Evaluación
+## 2. Pruebas de Endpoints y Sockets
 
-Ejecutar la suite completa de evaluación de la rúbrica:
+### Contrato REST / JSON (`http://127.0.0.1:8200`)
+
+| Método | Ruta | Autenticación | Descripción |
+| :---: | :--- | :--- | :--- |
+| `GET` | `/health` | Pública | Estado del servicio, `pid`, `uptimeSec`, `rssMB`, `tmpfsActive` y `keyVersions`. |
+| `POST` | `/api/encrypt` | `X-Group-Id`, `X-Vault-Token` | Cifra `{ field, plaintext }` con AES-256-GCM + AAD y retorna `token` (`vault:v1:<grp>:<ver>:<iv>:<tag>:<ct>`), `sha256` y `latencyMs`. |
+| `POST` | `/api/decrypt` | `X-Group-Id`, `X-Vault-Token` | Descifra `{ token }` validando AAD y tag GCM. Devuelve `{ plaintext, verified: true, group, latencyMs }`. |
+| `POST` | `/api/rotate` | `X-Group-Id`, `X-Vault-Token` | Genera una nueva versión de llave en RAM conservando versiones previas para descifrado histórico. |
+| `GET` | `/api/audit` | `X-Group-Id`, `X-Vault-Token` | Devuelve las últimas 20 entradas registradas en `/var/log/boveda-p4/audit.log`. |
+
+### 2.1. Verificar que el socket TCP `:8200` está escuchando
+
+```bash
+ss -tulpn | grep -E '8200|3001'
+```
+
+### 2.2. Pruebas manuales de endpoints con `curl`
+
+```bash
+# Cargar token local de G1 desde tmpfs
+TOKEN_G1=$(cat /mnt/boveda_ram/g1.token)
+
+# 1. Salud del microservicio (GET /health)
+curl -s [http://127.0.0.1:8200/health](http://127.0.0.1:8200/health)
+
+# 2. Cifrar dato sensible de G1 (POST /api/encrypt)
+curl -s -X POST [http://127.0.0.1:8200/api/encrypt](http://127.0.0.1:8200/api/encrypt) \
+  -H "Content-Type: application/json" \
+  -H "X-Group-Id: G1" \
+  -H "X-Vault-Token: $TOKEN_G1" \
+  -d '{"field":"note","plaintext":"Cuenta BCP 191-99887766"}'
+
+# 3. Descifrar dato (reemplace el valor de token por el obtenido en el paso 2)
+curl -s -X POST [http://127.0.0.1:8200/api/decrypt](http://127.0.0.1:8200/api/decrypt) \
+  -H "Content-Type: application/json" \
+  -H "X-Group-Id: G1" \
+  -H "X-Vault-Token: $TOKEN_G1" \
+  -d '{"token":"vault:v1:G1:1:..."}'
+
+# 4. Rotar llave maestra de G1 en RAM (POST /api/rotate)
+curl -s -X POST [http://127.0.0.1:8200/api/rotate](http://127.0.0.1:8200/api/rotate) \
+  -H "X-Group-Id: G1" \
+  -H "X-Vault-Token: $TOKEN_G1"
+
+# 5. Consultar auditoría (GET /api/audit)
+curl -s [http://127.0.0.1:8200/api/audit](http://127.0.0.1:8200/api/audit) \
+  -H "X-Group-Id: G1" \
+  -H "X-Vault-Token: $TOKEN_G1"
+
+# 6. Prueba de acceso sin credenciales (esperado: HTTP 401 Unauthorized)
+curl -i -s -X POST [http://127.0.0.1:8200/api/encrypt](http://127.0.0.1:8200/api/encrypt) \
+  -H "Content-Type: application/json" \
+  -d '{"field":"test","plaintext":"sin_token"}'
+```
+
+### 2.3. Suite automatizada de pruebas, aislamiento, benchmark y `kill -9`
 
 ```bash
 sudo bash scripts/test_evaluacion.sh
 ```
 
-El script imprime los resultados en pantalla y genera el reporte completo en `resultados_metricas.txt`, incluyendo:
-1. Estado de `systemd` y parámetros de `cgroups` (`MemoryCurrent`, `CPUQuotaPerSecUSec`, `MemoryMax`, `MainPID`).
-2. Verificación de `tmpfs`, permisos POSIX, `lsattr` + prueba de borrado denegado en `audit.log` y estado de `ufw`.
-3. Pruebas `curl` de cifrado/descifrado para `G1` y `G12`, aislamiento cruzado (`HTTP 403`), acceso no autorizado (`HTTP 401`) y rotación de clave (`POST /api/rotate`) con compatibilidad histórica.
-4. Benchmark de 20 cifrados + 20 descifrados (latencia promedio en ms) y consumo real de RAM (`VmRSS`) y CPU (`ps`).
-5. Prueba de resiliencia con `kill -9 <PID>` midiendo el tiempo exacto de recuperación en segundos.
-6. Últimas 10 líneas del log de auditoría inmutable.
+Valida automáticamente el estado de `systemd`/`cgroups`, `tmpfs`, `chattr +a`, `ufw`, cifrado/descifrado de `G1` y `G12`, aislamiento cruzado (`HTTP 403`), control de acceso (`HTTP 401`), rotación `v1 -> v2`, benchmark 20+20 con consumo de `/proc/<PID>/status` y recuperación automática tras `kill -9`, guardando el reporte en `resultados_metricas.txt`.
 
 ---
 
-## Comandos Útiles de Verificación Manual
+## 3. Comandos para Verificar el Estado en Ubuntu Server
 
 ```bash
-# Estado del servicio y logs de systemd
+# Estado del demonio systemd y límites cgroups (CPUQuota=50%, MemoryMax=256M)
 sudo systemctl status boveda-p4 --no-pager
-sudo journalctl -u boveda-p4 -n 30 --no-pager
+systemctl show boveda-p4 -p MainPID,MemoryCurrent,MemoryMax,CPUQuotaPerSecUSec
+sudo journalctl -u boveda-p4 -n 25 --no-pager
 
-# Verificar salud del microservicio
-curl -s http://127.0.0.1:8200/health
-
-# Verificar montaje en RAM y atributos del log
+# Montaje en memoria RAM volátil (tmpfs) y permisos POSIX
 df -h /mnt/boveda_ram
 ls -la /mnt/boveda_ram
-lsattr /var/log/boveda-p4/audit.log
 
-# Ver últimas entradas de auditoría
+# Log inmutable (chattr +a) y prueba de borrado bloqueado por el kernel
+lsattr /var/log/boveda-p4/audit.log
+sudo rm -f /var/log/boveda-p4/audit.log   # Esperado: Operation not permitted
 sudo tail -n 10 /var/log/boveda-p4/audit.log
+
+# Estado del firewall UFW
+sudo ufw status
 ```
+
+---
+
+## 4. Integración con Aplicaciones de IHC (G1 y G12)
+
+### 4.1. G1 – Fluye (Control Financiero, `:3001`)
+
+El cliente `src/server/vault.js` integrado en [gerardo1w/fluye](https://github.com/gerardo1w/fluye) cifra los campos `concept` y `note` en MySQL 8 y `data/respaldo-fluye.json` y los descifra de forma transparente en las vistas web:
+
+```bash
+# Compilar y levantar Fluye SSR conectado a la bóveda (:8200)
+cd ~/fluye
+npm install && npm run build
+HOST=0.0.0.0 PORT=3001 FLUYE_VAULT_URL=[http://127.0.0.1:8200](http://127.0.0.1:8200) node --env-file=.env ./dist/server/entry.mjs
+
+# Verificar salud integrada y persistencia cifrada (en otra sesión SSH)
+curl -s [http://127.0.0.1:3001/api/health](http://127.0.0.1:3001/api/health)
+mysql -u root -p74042894 -e "SELECT id, concept, note FROM fluye.movements ORDER BY created_at DESC LIMIT 3;"
+grep -n "vault:v1:" ~/fluye/data/respaldo-fluye.json
+```
+
+### 4.2. G12 – LexFlow (Expedientes Judiciales, `:3012`)
+
+Uso del cliente ligero `src/vault-client.mjs` sin dependencias externas:
+
+```js
+import { VaultClient } from './src/vault-client.mjs';
+
+const vaultG12 = new VaultClient({
+  baseUrl: process.env.LEXFLOW_VAULT_URL || '[http://127.0.0.1:8200](http://127.0.0.1:8200)',
+  groupId: 'G12',
+  token: process.env.LEXFLOW_VAULT_TOKEN,
+});
+
+const enc = await vaultG12.encrypt('expediente', 'Declaracion reservada EXP-2026-0912');
+const dec = await vaultG12.decrypt(enc.token, 'expediente');
+console.log(dec.plaintext);
+```
+
+---
+
+## Resultados Verificados en Producción (`ubuntu-p4`)
+
+| Prueba / Indicador | Resultado Medido |
+| :--- | :--- |
+| **Recuperación autónoma ante `kill -9`** | **3.289 s** (`PID 6111 -> PID 6575`, llaves conservadas en `tmpfs`) |
+| **Costo criptográfico interno (AES-256-GCM)** | **1.78 ms** promedio (`0.61` – `4.98 ms` en `audit.log`) |
+| **Benchmark HTTP (20 encrypt + 20 decrypt)** | **103.27 ms** global (`105.88 ms` encrypt / `100.66 ms` decrypt vía `curl`) |
+| **Latencia Fluye (`:3001`) ANTES vs. DESPUÉS** | **202.7 ms** (`98.6 ms` estable) -> **53.85 ms** SSR integrado con Bóveda |
+| **Consumo bajo `cgroups v2`** | RAM **16.4 MB / 256 MB** (`6.4%`) · `VmRSS` **62.68 MB** · CPU **4.4% / 50%** |
+| **Controles del Kernel y Aislamiento** | `HTTP 403` (cruce G1/G12), `HTTP 401` (sin token), `rm` denegado (`chattr +a`) |
